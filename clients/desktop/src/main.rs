@@ -508,5 +508,3 @@ fn bundled_brain_command() -> Option<(PathBuf, Vec<String>)> {
 fn bundled_brain_command() -> Option<(PathBuf, Vec<String>)> {
     None
 }
-
-[Shellway operation op_mxuz1nk8a7b8905f: completed · sha256 cb0b319781d24d43… · WebSocket]

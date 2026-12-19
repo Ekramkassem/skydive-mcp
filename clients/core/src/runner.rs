@@ -239,5 +239,3 @@ mod tests {
         );
     }
 }
-
-[Shellway operation op_mxuz18yg3f053384: completed · sha256 21db9258e22b60af… · WebSocket]
