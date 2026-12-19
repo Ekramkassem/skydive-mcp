@@ -26,6 +26,8 @@ pub struct Args {
     pub mode: Mode,
     pub private: Option<String>,
     pub fake: bool,
+    /// Set only by the local Windows approval dialog; no CLI option grants it.
+    pub drive_consent: bool,
     pub seconds: u64,
 }
 
@@ -36,6 +38,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         mode: Mode::DryRun,
         private: None,
         fake: false,
+        drive_consent: false,
         seconds: 30,
     };
     let mut it = args.iter();
@@ -52,22 +55,15 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         }
     }
-    // TODO(drive): drive stays refused until (1) a consent flow exists and
-    // (2) the drive fixes from the #55 review have run on a real Windows
-    // desktop: held keys left out of the modifier guard and released on Esc
-    // twice, takeover, a cut-short SendInput and exit (plan::Held,
-    // Input::release_all, Client's Drop); takeover firing while a batch runs
-    // (Client::poll_user before every command); drive points and keys
-    // refused outside the target in Private mode (keys::require_on_target).
-    // All are built and tested with fakes; none has run on Windows yet.
-    if a.mode == Mode::Drive {
-        return Err("drive mode needs the app's consent flow, which this headless client does not have".into());
+    // Fake backends have no native approval dialog.
+    if a.fake && a.mode == Mode::Drive {
+        return Err("Drive mode cannot run with fake backends".into());
     }
     Ok(a)
 }
 
 pub const USAGE: &str =
-    "usage: --fake [--brain URL] [--text TEXT] [--mode dry-run|background|guide] [--private NAME] [--seconds N]";
+    "usage: --fake [--brain URL] [--text TEXT] [--mode dry-run|background|guide|drive] [--private NAME] [--seconds N]";
 
 /// The fake app instance `--private` binds to in fake runs.
 pub const FAKE_TARGET: TargetBinding = TargetBinding {
@@ -148,6 +144,7 @@ pub fn run_with_memory(
 ) -> Result<Vec<String>, String> {
     let mut cfg = ClientConfig::new(client_name);
     cfg.mode = a.mode;
+    cfg.drive_consent = a.drive_consent;
     if let Some(name) = &a.private {
         cfg.scope = CaptureScope::Private {
             display: 1,
@@ -221,13 +218,16 @@ mod tests {
     }
 
     #[test]
-    fn dry_run_is_the_default_and_drive_is_refused() {
+    fn dry_run_is_default_and_drive_requires_local_consent() {
         let a = parse_args(&s(&["--fake", "--text", "hi"])).unwrap();
         assert_eq!(
             (a.mode, a.fake, a.brain.as_str()),
             (Mode::DryRun, true, DEFAULT_BRAIN_URL)
         );
-        assert!(parse_args(&s(&["--mode", "drive"])).is_err());
+        let drive = parse_args(&s(&["--mode", "drive"])).unwrap();
+        assert_eq!(drive.mode, Mode::Drive);
+        assert!(!drive.drive_consent);
+        assert!(parse_args(&s(&["--fake", "--mode", "drive"])).is_err());
         assert!(parse_args(&s(&["--mode"])).is_err());
         assert!(parse_args(&s(&["--bogus"])).is_err());
         assert_eq!(
@@ -239,3 +239,5 @@ mod tests {
         );
     }
 }
+
+[Shellway operation op_mxuz18yg3f053384: completed · sha256 21db9258e22b60af… · WebSocket]

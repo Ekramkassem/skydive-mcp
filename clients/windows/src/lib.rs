@@ -123,6 +123,13 @@ pub fn main() -> i32 {
 
 #[cfg(windows)]
 fn real_with_note(a: &Args, app_note: Option<&str>) -> Result<Vec<String>, String> {
+    let mut approved = a.clone();
+    if a.mode == openskydive_client_core::protocol::Mode::Drive {
+        if !win::request_drive_consent(&a.brain) {
+            return Err("Drive denied by the local Windows user".into());
+        }
+        approved.drive_consent = true;
+    }
     win::init()?;
     let target = a.private.as_deref().map(win::find_target).transpose()?;
     let backends = win::backends(target)?;
@@ -133,7 +140,7 @@ fn real_with_note(a: &Args, app_note: Option<&str>) -> Result<Vec<String>, Strin
         // The session owns the monitor; the hooks come off when it ends.
         user_events: Box::new(move || monitor.drain()),
     };
-    runner::run_with_memory(CLIENT_NAME, a, backends, hooks, app_note)
+    runner::run_with_memory(CLIENT_NAME, &approved, backends, hooks, app_note)
 }
 
 #[cfg(not(windows))]
@@ -177,3 +184,5 @@ mod tests {
         );
     }
 }
+
+[Shellway operation op_mxuz1ijv5a405c6b: completed · sha256 c045cbe93d9725b9… · WebSocket]

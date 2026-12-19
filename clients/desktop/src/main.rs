@@ -46,6 +46,7 @@ enum RunMode {
     DryRun,
     Background,
     Guide,
+    Drive,
 }
 
 impl RunMode {
@@ -54,6 +55,7 @@ impl RunMode {
             Self::DryRun => "Dry run",
             Self::Background => "Background · one app",
             Self::Guide => "Guide",
+            Self::Drive => "Drive - full desktop",
         }
     }
 
@@ -62,6 +64,7 @@ impl RunMode {
             Self::DryRun => "dry-run",
             Self::Background => "background",
             Self::Guide => "guide",
+            Self::Drive => "drive",
         }
     }
 }
@@ -150,7 +153,7 @@ impl DesktopApp {
             return;
         };
         let mode = self.mode;
-        let target = self.target_app.trim().to_string();
+        let target = if mode == RunMode::Drive { String::new() } else { self.target_app.trim().to_string() };
         let brain_url = self.brain_url.trim().to_string();
         let tx = self.events_tx.clone();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -301,6 +304,7 @@ impl eframe::App for DesktopApp {
                         ui.selectable_value(&mut self.mode, RunMode::DryRun, RunMode::DryRun.label());
                         ui.selectable_value(&mut self.mode, RunMode::Background, RunMode::Background.label());
                         ui.selectable_value(&mut self.mode, RunMode::Guide, RunMode::Guide.label());
+                        ui.selectable_value(&mut self.mode, RunMode::Drive, RunMode::Drive.label());
                     });
             });
             if self.mode == RunMode::Background {
@@ -311,6 +315,9 @@ impl eframe::App for DesktopApp {
                         .desired_width(300.0));
                 });
                 ui.label("Background mode shares and operates only this app's windows.");
+            } else if self.mode == RunMode::Drive {
+                ui.label("Drive can control the full desktop across applications.");
+                ui.label("The Windows user must approve each Drive session locally.");
             } else {
                 ui.label("Optional app name limits capture to that app's windows.");
                 ui.horizontal(|ui| {
@@ -337,12 +344,12 @@ impl eframe::App for DesktopApp {
             if self.confirm_share {
                 let response = egui::Modal::new(egui::Id::new("share-confirmation")).show(ctx, |ui| {
                     ui.heading("Confirm screen sharing");
-                    let scope = if self.target_app.trim().is_empty() {
+                    let scope = if self.mode == RunMode::Drive || self.target_app.trim().is_empty() {
                         "the full screen"
                     } else {
                         "the selected app's windows"
                     };
-                    let accessibility = if self.target_app.trim().is_empty() {
+                    let accessibility = if self.mode == RunMode::Drive || self.target_app.trim().is_empty() {
                         "No app accessibility tree is requested."
                     } else {
                         "Accessibility text from that app may also be sent."
@@ -351,6 +358,10 @@ impl eframe::App for DesktopApp {
                     ui.label(accessibility);
                     ui.label("The configured model provider may receive that information. Sharing lasts until this run ends.");
                     ui.label("This desktop client connects to a local brain only. Press Esc twice or Stop to end the run.");
+                    if self.mode == RunMode::Drive {
+                        ui.strong("Drive may click, type and switch among all your desktop apps.");
+                        ui.label("A separate Windows approval dialog will appear before execution.");
+                    }
                     ui.label("Risky steps that need confirmation are denied.");
                     ui.horizontal(|ui| {
                         (ui.button("Share and start").clicked(), ui.button("Cancel").clicked())
@@ -367,7 +378,7 @@ impl eframe::App for DesktopApp {
 
             ui.add_space(10.0);
             egui::CollapsingHeader::new("Safety and setup").default_open(true).show(ui, |ui| {
-                ui.label("Dry run and Guide never type or click. Background mode is limited to the selected app.");
+                ui.label("Dry run and Guide never type or click. Background is app-limited. Drive needs local Windows approval.");
                 ui.label("This client denies actions that need a confirmation. The task output will say when a step was denied.");
                 ui.label("The brain uses your configured provider and keys. Configure them in config.toml or the environment before running tasks.");
                 if cfg!(target_os = "linux") {
@@ -497,3 +508,5 @@ fn bundled_brain_command() -> Option<(PathBuf, Vec<String>)> {
 fn bundled_brain_command() -> Option<(PathBuf, Vec<String>)> {
     None
 }
+
+[Shellway operation op_mxuz1nk8a7b8905f: completed · sha256 cb0b319781d24d43… · WebSocket]

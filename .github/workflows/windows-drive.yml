@@ -1,0 +1,42 @@
+name: Build Windows Drive Clients
+on:
+  push:
+    branches: [main, feature/drive-ui]
+    paths:
+      - "clients/**"
+      - ".github/workflows/windows-drive.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust
+        shell: pwsh
+        run: rustup toolchain install 1.98.1 --profile minimal --no-self-update
+      - name: Test Windows and core behavior
+        shell: pwsh
+        run: rustup run 1.98.1 cargo test --locked --manifest-path clients/Cargo.toml -p openskydive-client-core -p openskydive-windows
+      - name: Build Windows clients
+        shell: pwsh
+        run: rustup run 1.98.1 cargo build --locked --release --manifest-path clients/Cargo.toml -p openskydive-windows -p openskydive-desktop
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item clients/target/release/openskydive-windows.exe out/
+          Copy-Item clients/target/release/openskydive-desktop.exe out/
+          Get-FileHash out/*.exe -Algorithm SHA256 | Format-Table
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: OpenSkydive-Windows-Drive
+          path: out/*.exe
+          if-no-files-found: error
+          retention-days: 7
