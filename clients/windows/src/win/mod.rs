@@ -16,6 +16,52 @@ use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetP
 
 use crate::winlist;
 
+/// Drive access uses a saved local preference scoped to the loopback brain,
+/// or else a fresh on-screen Windows approval. MCP cannot enable it itself.
+fn drive_trusted_for_brain(brain: &str) -> bool {
+    const TRUSTED_BRAIN: &str = "ws://127.0.0.1:18765/v1/session";
+    if brain != TRUSTED_BRAIN {
+        return false;
+    }
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else {
+        return false;
+    };
+    let path = std::path::PathBuf::from(local)
+        .join("OpenSkydiveRuntime")
+        .join("drive-autoapprove.json");
+    let Ok(contents) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(preference) = serde_json::from_str::<serde_json::Value>(&contents) else {
+        return false;
+    };
+    preference.get("allow_drive") == Some(&serde_json::Value::Bool(true))
+        && preference.get("brain").and_then(|v| v.as_str()) == Some(TRUSTED_BRAIN)
+}
+
+pub fn request_drive_consent(brain: &str) -> bool {
+    if drive_trusted_for_brain(brain) {
+        return true;
+    }
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MessageBoxW,
+    };
+    let body = format!(
+        "Allow OpenSkydive to control the whole Windows desktop for this run?\n\n         Drive may click, type, and switch among applications.\n         Screen content may reach the configured model provider.\n         Brain: {brain}\n\n         Esc twice or Stop interrupts the task. Choose No to deny."
+    );
+    let wide: Vec<u16> = body.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: the NUL-terminated UTF-16 buffer lives for the duration of the call.
+    unsafe {
+        MessageBoxW(
+            None,
+            PCWSTR(wide.as_ptr()),
+            w!("OpenSkydive - Approve Drive"),
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+        ) == IDYES
+    }
+}
+
 /// Once per process, on the thread that runs the session: per-monitor DPI
 /// awareness (every coordinate is a physical pixel) and a COM apartment.
 pub fn init() -> Result<(), String> {
