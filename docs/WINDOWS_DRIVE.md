@@ -1,13 +1,28 @@
-# Windows Drive integration
+# Windows Drive consent
 
-The native Windows client supports full-desktop Drive using the SendInput backend. Unlike Background, it may switch between apps.
+The Windows client supports full-desktop Drive through the native SendInput backend.
 
-The desktop UI offers Dry Run, Background, Guide and Drive. Selecting Drive always targets the full desktop and never silently reuses an app-only target.
+## Persistent approval (optional)
 
-Every real Drive session opens a native Windows confirmation with No selected by default. The command-line parser and MCP cannot set drive_consent; only a positive local approval in the native Windows dialog can set it for that run. Fake backends reject Drive entirely.
+To skip future Drive prompts for the current Windows account and the local brain only, create:
 
-The existing Esc-twice takeover, input release, and desktop Stop paths remain active. High-risk action confirmation requests are still denied by default.
+`%LOCALAPPDATA%\OpenSkydiveRuntime\drive-autoapprove.json`
 
-This is experimental until the local Windows desktop has actually tested the consent, Stop, Esc-twice, input-release and cross-app behavior.
+with these exact contents:
 
-Build the two EXEs with the Windows Drive Actions workflow. No Rust installation is required on the local machine.
+```json
+{
+  "allow_drive": true,
+  "brain": "ws://127.0.0.1:18765/v1/session"
+}
+```
+
+This preference is *local only*. It is never sent to GitHub, and cannot be enabled through a remote MCP argument. The native client checks that the brain URL matches the loopback endpoint exactly. For all other URLs or if the file is absent, malformed or disabled, the Windows dialog remains the default.
+
+To revoke unattended Drive, set `allow_drive` to `false` or delete the file, and terminate the running Drive client. The next session will require a local approval again.
+
+Existing Escape-twice / Stop, active user takeover and high-risk confirmation denials remain enabled.
+
+**Warning:** Persistent approval allows anyone who is already authorized to use this account's OpenSkydive MCP integration to control the desktop without another on-screen prompt. Protect the MCP OAuth account and access token. The Windows desktop must be unlocked for interactive input to function.
+
+Build and test through `.github/workflows/windows-drive.yml`. Validate the change on a real Windows desktop; reboot persistence and unattended safety should be verified separately.

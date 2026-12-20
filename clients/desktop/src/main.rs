@@ -317,7 +317,7 @@ impl eframe::App for DesktopApp {
                 ui.label("Background mode shares and operates only this app's windows.");
             } else if self.mode == RunMode::Drive {
                 ui.label("Drive can control the full desktop across applications.");
-                ui.label("The Windows user must approve each Drive session locally.");
+                ui.label("Drive uses your saved local approval when enabled, otherwise Windows asks each run.");
             } else {
                 ui.label("Optional app name limits capture to that app's windows.");
                 ui.horizontal(|ui| {
@@ -360,7 +360,7 @@ impl eframe::App for DesktopApp {
                     ui.label("This desktop client connects to a local brain only. Press Esc twice or Stop to end the run.");
                     if self.mode == RunMode::Drive {
                         ui.strong("Drive may click, type and switch among all your desktop apps.");
-                        ui.label("A separate Windows approval dialog will appear before execution.");
+                        ui.label("Windows may ask for approval unless this user saved local Drive trust.");
                     }
                     ui.label("Risky steps that need confirmation are denied.");
                     ui.horizontal(|ui| {
@@ -378,7 +378,7 @@ impl eframe::App for DesktopApp {
 
             ui.add_space(10.0);
             egui::CollapsingHeader::new("Safety and setup").default_open(true).show(ui, |ui| {
-                ui.label("Dry run and Guide never type or click. Background is app-limited. Drive needs local Windows approval.");
+                ui.label("Dry run and Guide never type or click. Background is app-limited. Drive requires saved local trust or Windows approval.");
                 ui.label("This client denies actions that need a confirmation. The task output will say when a step was denied.");
                 ui.label("The brain uses your configured provider and keys. Configure them in config.toml or the environment before running tasks.");
                 if cfg!(target_os = "linux") {
