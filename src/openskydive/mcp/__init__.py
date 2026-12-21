@@ -135,13 +135,18 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
 
     @m.tool()
     async def openskydive_observe():
-        """Return the latest JPEG, frame sequence, mode, label and task states."""
+        """Return the latest JPEG, display metadata, frame sequence, mode, label and task states."""
         data = await bridge.call("observe")
         jpeg = data.pop("jpeg")
         return [
             TextContent(type="text", text=json.dumps(data)),
             ImageContent(type="image", data=jpeg, mimeType="image/jpeg"),
         ]
+
+    @m.tool()
+    async def openskydive_elements() -> dict:
+        """List accessible element names and IDs in a current single-app frame. No field values."""
+        return await bridge.call("elements")
 
     @m.tool()
     async def openskydive_run_task(

@@ -23,8 +23,9 @@ from ..config import split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
 from ..capture.ring import FrameRing
 from ..clock import SessionClock
-from ..commands import MAX_TYPE_CHARS, quote
-from ..decide import Question, get_decider
+from ..commands import MAX_TYPE_CHARS, element_name, quote
+from ..decide import Answer, Question, get_decider
+from ..decide.local import LocalDecider
 from ..providers import get_provider
 from ..redact import redact
 from ..tasks import TaskStore
@@ -1073,10 +1074,28 @@ class Session:
                 return dict(
                     jpeg=f.b64(),
                     seq=f.seq,
+                    display=f.display.display_id if f.display else f.meta.get("display", self.display),
+                    displays=[] if self.capture_mode == "app" else list(self.displays.values()),
                     label=self.status,
                     mode=self.mode,
                     tasks=await self.call("tasks"),
                 )
+            case "elements":
+                if self.local or not self.target_app or self.capture_mode != "app":
+                    return {"status": "target_app_required", "elements": []}
+                frame = self.ring.newest()
+                table = self.elements.for_frame(frame.width, frame.height) if frame else None
+                if table is None or table.frame_seq != frame.seq:
+                    return {"status": "waiting_for_current_table", "elements": []}
+                return {
+                    "status": "ready",
+                    "app": self.target_app,
+                    "frame_seq": frame.seq,
+                    "elements": [
+                        {"id": n, "role": el["role"], "name": element_name(el), "enabled": el.get("enabled", True)}
+                        for n, el in table.elements.items()
+                    ],
+                }
             case "tasks":
                 return [self.describe(t) for t in self.tasks.list()]
             case "task_status":
@@ -1121,10 +1140,17 @@ class Session:
                 if thinking:
                     await self.label("Thinking")
                 try:
-                    answers = await get_decider(self.cfg.decider, self.cfg).decide(
-                        [Question(**q) for q in args["questions"]],
-                        images=self.ring.latest(),
-                    )
+                    questions = [Question(**q) for q in args["questions"]]
+                    decider = get_decider(self.cfg.decider, self.cfg)
+                    if isinstance(decider, LocalDecider):
+                        return [
+                            {
+                                **asdict(Answer(q.name, q.kind, backend=decider.name)),
+                                "unavailable_reason": "vision_backend_required",
+                            }
+                            for q in questions
+                        ]
+                    answers = await decider.decide(questions, images=self.ring.latest())
                 finally:
                     if thinking and self.status == "Thinking":
                         await self.label(before)

@@ -44,7 +44,7 @@ pub fn disclosure(a: &Args) -> String {
 fn disclosure_with_note(a: &Args, has_app_note: bool) -> String {
     let what = match &a.private {
         Some(name) => format!("only the windows of {name} (Private mode)"),
-        None => "your full screen (display 1)".into(),
+        None => format!("your full screen (display {})", a.display),
     };
     let note = if has_app_note {
         " An app-only note for this target is also sent to the brain."

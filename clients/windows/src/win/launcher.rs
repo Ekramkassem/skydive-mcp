@@ -32,7 +32,7 @@ impl AppLauncher for WinAppLauncher {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|e| format!("open_not_found: could not start {name:?}: {e}"))?;
+            .map_err(|e| launch_error(name, e))?;
         Ok("process-launch")
     }
 }
@@ -63,4 +63,27 @@ fn find_executable(name: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+fn launch_error(name: &str, error: std::io::Error) -> String {
+    match error.raw_os_error() {
+        Some(740) => format!(
+            "needs_admin: {name:?} requires Windows administrator approval. Ask the user to approve through their own authorized Windows session."
+        ),
+        Some(1223) => format!("open_cancelled: Windows cancelled the launch of {name:?}"),
+        _ => format!("open_failed: could not start {name:?}: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distinguishes_requested_elevation_from_a_cancelled_launch() {
+        let msg = |code| launch_error("fixture.exe", std::io::Error::from_raw_os_error(code));
+        assert!(msg(740).starts_with("needs_admin:"));
+        assert!(msg(1223).starts_with("open_cancelled:"));
+        assert!(msg(5).starts_with("open_failed:"));
+    }
 }

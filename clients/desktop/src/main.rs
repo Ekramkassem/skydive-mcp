@@ -28,6 +28,7 @@ fn main() {
 struct DesktopApp {
     task: String,
     target_app: String,
+    display: u32,
     brain_url: String,
     mode: RunMode,
     confirm_share: bool,
@@ -75,6 +76,7 @@ impl DesktopApp {
         let mut app = Self {
             task: String::new(),
             target_app: String::new(),
+            display: 1,
             brain_url: "ws://127.0.0.1:8765/v1/session".into(),
             mode: RunMode::DryRun,
             confirm_share: false,
@@ -153,6 +155,7 @@ impl DesktopApp {
             return;
         };
         let mode = self.mode;
+        let display = self.display;
         let target = if mode == RunMode::Drive { String::new() } else { self.target_app.trim().to_string() };
         let brain_url = self.brain_url.trim().to_string();
         let tx = self.events_tx.clone();
@@ -175,6 +178,9 @@ impl DesktopApp {
                 .arg(task)
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
+            if cfg!(target_os = "windows") {
+                command.arg("--display").arg(display.to_string());
+            }
             if !target.is_empty() {
                 command.arg("--private").arg(target);
             }
@@ -307,6 +313,12 @@ impl eframe::App for DesktopApp {
                         ui.selectable_value(&mut self.mode, RunMode::Drive, RunMode::Drive.label());
                     });
             });
+            if cfg!(target_os = "windows") {
+                ui.horizontal(|ui| {
+                    ui.label("Display (1 = primary)");
+                    ui.add_enabled(!self.running, egui::DragValue::new(&mut self.display).range(1..=32));
+                });
+            }
             if self.mode == RunMode::Background {
                 ui.horizontal(|ui| {
                     ui.label("App name");
@@ -345,9 +357,9 @@ impl eframe::App for DesktopApp {
                 let response = egui::Modal::new(egui::Id::new("share-confirmation")).show(ctx, |ui| {
                     ui.heading("Confirm screen sharing");
                     let scope = if self.mode == RunMode::Drive || self.target_app.trim().is_empty() {
-                        "the full screen"
+                        format!("display {}", self.display)
                     } else {
-                        "the selected app's windows"
+                        format!("the selected app's windows on display {}", self.display)
                     };
                     let accessibility = if self.mode == RunMode::Drive || self.target_app.trim().is_empty() {
                         "No app accessibility tree is requested."

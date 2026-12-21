@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! openskydive-windows --fake [--brain ws://127.0.0.1:8765/v1/session] [--text "..."]
-//!                  [--mode dry-run|background|drive] [--private NAME] [--seconds N]
+//!                  [--mode dry-run|background|drive] [--private NAME] [--display N] [--seconds N]
 //! ```
 //!
 //! Dry-run is the default. `--fake` uses the fake backends (fixture frame,
@@ -29,6 +29,7 @@ pub struct Args {
     /// Set only by the local Windows approval dialog; no CLI option grants it.
     pub drive_consent: bool,
     pub seconds: u64,
+    pub display: u32,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -40,6 +41,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         fake: false,
         drive_consent: false,
         seconds: 30,
+        display: 1,
     };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -49,6 +51,12 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--text" => a.text = Some(value()?),
             "--mode" => a.mode = Mode::parse(&value()?).ok_or("mode is dry-run, background, guide or drive")?,
             "--private" => a.private = Some(value()?),
+            "--display" => {
+                a.display = value()?.parse().map_err(|_| "--display must be a positive monitor number")?;
+                if a.display == 0 {
+                    return Err("--display must be a positive monitor number".into());
+                }
+            }
             "--seconds" => a.seconds = value()?.parse().map_err(|_| "seconds must be a number")?,
             "--fake" => a.fake = true,
             "--help" | "-h" => return Err(USAGE.into()),
@@ -63,7 +71,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
 }
 
 pub const USAGE: &str =
-    "usage: --fake [--brain URL] [--text TEXT] [--mode dry-run|background|guide|drive] [--private NAME] [--seconds N]";
+    "usage: --fake [--brain URL] [--text TEXT] [--mode dry-run|background|guide|drive] [--private NAME] [--display N] [--seconds N]";
 
 /// The fake app instance `--private` binds to in fake runs.
 pub const FAKE_TARGET: TargetBinding = TargetBinding {
@@ -142,12 +150,16 @@ pub fn run_with_memory(
     hooks: RunHooks,
     app_note: Option<&str>,
 ) -> Result<Vec<String>, String> {
+    if backends.capture.display_bounds(a.display).is_none() {
+        return Err(format!("Display {} is unavailable; no screen was shared.", a.display));
+    }
     let mut cfg = ClientConfig::new(client_name);
+    cfg.scope = CaptureScope::FullScreen { display: a.display };
     cfg.mode = a.mode;
     cfg.drive_consent = a.drive_consent;
     if let Some(name) = &a.private {
         cfg.scope = CaptureScope::Private {
-            display: 1,
+            display: a.display,
             binding: hooks.target,
             name: name.clone(),
         };
@@ -215,6 +227,18 @@ mod tests {
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn display_selection_defaults_and_rejects_invalid_values() {
+        assert_eq!(parse_args(&[]).unwrap().display, 1);
+        let a = parse_args(&s(&["--display", "2", "--mode", "drive"])).unwrap();
+        assert_eq!(a.display, 2);
+        assert!(!a.drive_consent);
+        for value in ["0", "-1", "x", "4294967296"] {
+            assert!(parse_args(&s(&["--display", value])).is_err());
+        }
+        assert!(parse_args(&s(&["--display"])).is_err());
     }
 
     #[test]

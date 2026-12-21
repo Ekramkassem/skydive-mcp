@@ -138,9 +138,14 @@ impl<T: Transport> Client<T> {
         if target_app.is_some() {
             capabilities.push(CAPABILITIES[1].to_string()); // element tables need a bound target
         }
+        // Older brains use the first announced display while frame metadata arrives.
+        let mut displays = self.b.capture.displays();
+        if let Some(i) = displays.iter().position(|d| d.id == self.cfg.scope.display()) {
+            displays[..=i].rotate_right(1);
+        }
         let create = SessionCreate {
             client: self.cfg.client_name.clone(),
-            displays: self.b.capture.displays(),
+            displays,
             modes,
             mode: self.cfg.mode,
             input_backend: if self.cfg.mode.posts_nothing() {
