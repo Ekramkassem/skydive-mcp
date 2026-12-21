@@ -357,8 +357,9 @@ def test_sdk_tools():
         ):
             tools = (await c.list_tools()).tools
             tool_names = {t.name for t in tools}
-            assert len(tools) == 17 and all(t.description and t.inputSchema for t in tools)
+            assert len(tools) == 19 and all(t.description and t.inputSchema for t in tools)
             assert {
+                "openskydive_select_display",
                 "openskydive_click",
                 "openskydive_move_pointer",
                 "openskydive_drag",

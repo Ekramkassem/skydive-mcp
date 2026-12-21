@@ -14,6 +14,7 @@ class FrameRing:
         self._frames: deque[Frame] = deque(maxlen=size)
         self._lock = threading.Lock()
         self._seq = 0
+        self.size = size
         self.last_changed_t: float | None = None
         # Counts frames marked changed. Unlike last_changed_t it never ties
         # with a clock reading taken just before (coarse clocks on Windows).
@@ -32,6 +33,11 @@ class FrameRing:
     def latest(self, n: int = 1) -> list[Frame]:
         with self._lock:
             return list(self._frames)[-n:] if n > 0 else []
+
+    def discard_before(self, seq: int) -> None:
+        with self._lock:
+            while self._frames and self._frames[0].seq < seq:
+                self._frames.popleft()
 
     def newest(self) -> Frame | None:
         with self._lock:

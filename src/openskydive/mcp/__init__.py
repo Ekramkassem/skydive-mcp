@@ -144,6 +144,11 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
         ]
 
     @m.tool()
+    async def openskydive_select_display(display: int = Field(..., ge=1, le=4294967295)) -> dict:
+        """Select an available monitor on an idle full-screen session. Observe it before acting."""
+        return await bridge.call("select_display", display=display)
+
+    @m.tool()
     async def openskydive_elements() -> dict:
         """List accessible element names and IDs in a current single-app frame. No field values."""
         return await bridge.call("elements")
@@ -174,9 +179,11 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
         return await bridge.call("tasks")
 
     @m.tool()
-    async def openskydive_act(lines: list[str]) -> list[str]:
-        """Run validated command lines in order through safety in the current mode. Coordinates are JPEG pixels."""
-        return await bridge.call("act", lines=lines)
+    async def openskydive_act(lines: list[str], display: int | None = None, frame_seq: int | None = None) -> list[str]:
+        """Run validated commands. After switching monitors, pass display and frame_seq from observe."""
+        if display is None and frame_seq is None:
+            return await bridge.call("act", lines=lines)
+        return await bridge.call("act", lines=lines, display=display, frame_seq=frame_seq)
 
     @m.tool()
     async def openskydive_click(
@@ -184,22 +191,23 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
         y: int = Field(..., ge=0),
         button: Literal["left", "right", "middle"] = "left",
         count: int = Field(1, ge=1, le=3),
+        display: int | None = None, frame_seq: int | None = None,
     ) -> list[str]:
         """Click JPEG pixel coordinates through the same safety gate as openskydive_act."""
         line = f"click {x} {y} {button}" + (f" x{count}" if count > 1 else "")
-        return await bridge.call("act", lines=[line])
+        return await openskydive_act([line], display=display, frame_seq=frame_seq)
 
     @m.tool()
-    async def openskydive_move_pointer(x: int = Field(..., ge=0), y: int = Field(..., ge=0)) -> list[str]:
+    async def openskydive_move_pointer(x: int = Field(..., ge=0), y: int = Field(..., ge=0), display: int | None = None, frame_seq: int | None = None) -> list[str]:
         """Move the pointer to JPEG pixel coordinates through the normal safety and mode checks."""
-        return await bridge.call("act", lines=[f"move {x} {y}"])
+        return await openskydive_act([f"move {x} {y}"], display=display, frame_seq=frame_seq)
 
     @m.tool()
     async def openskydive_drag(
         x1: int = Field(..., ge=0), y1: int = Field(..., ge=0), x2: int = Field(..., ge=0), y2: int = Field(..., ge=0)
     ) -> list[str]:
         """Drag between JPEG pixel coordinates through the normal safety and mode checks."""
-        return await bridge.call("act", lines=[f"drag {x1} {y1} {x2} {y2}"])
+        return await openskydive_act([f"drag {x1} {y1} {x2} {y2}"], display=display, frame_seq=frame_seq)
 
     @m.tool()
     async def openskydive_type_text(text: str) -> list[str]:
@@ -215,10 +223,10 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
 
     @m.tool()
     async def openskydive_scroll(
-        x: int = Field(..., ge=0), y: int = Field(..., ge=0), dx: int = 0, dy: int = 0
+        x: int = Field(..., ge=0), y: int = Field(..., ge=0), dx: int = 0, dy: int = 0, display: int | None = None, frame_seq: int | None = None
     ) -> list[str]:
         """Scroll at JPEG pixel coordinates through the normal safety and mode checks."""
-        return await bridge.call("act", lines=[f"scroll {x} {y} {dx} {dy}"])
+        return await openskydive_act([f"scroll {x} {y} {dx} {dy}"], display=display, frame_seq=frame_seq)
 
     @m.tool()
     async def openskydive_open_app(name: str) -> list[str]:

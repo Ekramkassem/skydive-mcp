@@ -46,6 +46,7 @@ pub mod ev {
     pub const LIVE_STATE: &str = "live.state";
     pub const LIVE_TRANSCRIPT: &str = "live.transcript";
     pub const LIVE_ACTIVITY: &str = "live.activity";
+    pub const DISPLAY_SELECT: &str = "display.select";
     pub const AX_QUERY: &str = "ax.query";
 }
 
@@ -69,7 +70,7 @@ pub const CLIENT_TO_BRAIN: [&str; 18] = [
     ev::ANSWER_INSERT,
     ev::DRAW_EVENT,
 ];
-pub const BRAIN_TO_CLIENT: [&str; 15] = [
+pub const BRAIN_TO_CLIENT: [&str; 16] = [
     ev::SESSION_CREATED,
     ev::LABEL_UPDATED,
     ev::COMMANDS,
@@ -85,6 +86,7 @@ pub const BRAIN_TO_CLIENT: [&str; 15] = [
     ev::LIVE_TRANSCRIPT,
     ev::LIVE_ACTIVITY,
     ev::AX_QUERY,
+    ev::DISPLAY_SELECT,
 ];
 
 /// Capabilities this skeleton implements. `live` and `voice.out` come later.
@@ -388,6 +390,11 @@ pub struct TaskUpdated {
     pub title: String,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct DisplaySelect {
+    pub display: u32,
+}
+
 /// A decoded brain event. Events this skeleton does not act on stay `Other`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BrainEvent {
@@ -399,6 +406,7 @@ pub enum BrainEvent {
     Error(ErrorEvent),
     AxQuery(AxQuery),
     TaskUpdated(TaskUpdated),
+    DisplaySelect(DisplaySelect),
     Other(String),
 }
 
@@ -415,6 +423,7 @@ impl BrainEvent {
             ev::CONFIRM_REQUEST => BrainEvent::ConfirmRequest(data(&env)?),
             ev::SAY => BrainEvent::Say(data(&env)?),
             ev::ERROR => BrainEvent::Error(data(&env)?),
+            ev::DISPLAY_SELECT => BrainEvent::DisplaySelect(data(&env)?),
             ev::AX_QUERY => BrainEvent::AxQuery(data(&env)?),
             ev::TASK_UPDATED => BrainEvent::TaskUpdated(data(&env)?),
             other if BRAIN_TO_CLIENT.contains(&other) => BrainEvent::Other(other.to_string()),

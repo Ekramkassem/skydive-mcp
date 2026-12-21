@@ -28,6 +28,7 @@ public enum EventType {
     public static let liveState = "live.state"
     public static let liveTranscript = "live.transcript"
     public static let liveActivity = "live.activity"
+    public static let displaySelect = "display.select" // only advertised by the Windows client
     public static let axQuery = "ax.query"
     public static let sessionCreated = "session.created"
     public static let labelUpdated = "computer.label.updated"

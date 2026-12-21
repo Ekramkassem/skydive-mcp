@@ -1,7 +1,7 @@
 name: Build Windows Drive Clients
 on:
   push:
-    branches: [main, feature/drive-ui, feature/desktop-capabilities-ci]
+    branches: [main, feature/drive-ui, feature/desktop-capabilities-ci, feature/live-display-switch]
     paths:
       - "clients/**"
       - ".github/workflows/windows-drive.yml"

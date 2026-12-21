@@ -319,8 +319,8 @@ class SessionBrain(Brain):
         await self.report_updates()
         return result
 
-    async def raw(self, lines):
-        frame = self.ring.newest()
+    async def raw(self, lines, frame_seq=None):
+        frame = (self.ring.newest() if frame_seq is None else next((f for f in self.ring.latest(self.ring.size) if f.seq == frame_seq), None))
         if not frame or not lines:
             raise ValueError("need a frame and at least one command")
         table = self.elements.for_frame(frame.width, frame.height) if self.elements else None

@@ -138,6 +138,9 @@ impl<T: Transport> Client<T> {
         if target_app.is_some() {
             capabilities.push(CAPABILITIES[1].to_string()); // element tables need a bound target
         }
+        if self.can_switch_display() {
+            capabilities.push("display.select".to_string());
+        }
         // Older brains use the first announced display while frame metadata arrives.
         let mut displays = self.b.capture.displays();
         if let Some(i) = displays.iter().position(|d| d.id == self.cfg.scope.display()) {
@@ -287,6 +290,35 @@ impl<T: Transport> Client<T> {
         Ok(Some(event))
     }
 
+    fn can_switch_display(&self) -> bool {
+        self.cfg.platform.as_deref() == Some("windows")
+            && matches!(&self.cfg.scope, CaptureScope::FullScreen { .. })
+            && (self.cfg.mode.posts_nothing()
+                || (self.cfg.mode == Mode::Drive && self.cfg.drive_consent))
+    }
+
+    fn select_display(&mut self, display: u32) -> Result<(), String> {
+        if !self.can_switch_display() || self.stopped || self.guard.tripped().is_some()
+            || self.poll_user()? != Decision::Ignore || !self.b.input.held().is_empty()
+            || self.b.capture.display_bounds(display).is_none()
+        {
+            return Ok(());
+        }
+        let previous = self.cfg.scope.display();
+        self.frames.clear();
+        self.tables.clear();
+        self.last_table = None;
+        self.cfg.scope = CaptureScope::FullScreen { display };
+        match self.capture_once() {
+            Ok(true) => {}
+            result => {
+                self.cfg.scope = CaptureScope::FullScreen { display: previous };
+                self.log.push(format!("display change did not capture a frame: {result:?}"));
+            }
+        }
+        Ok(())
+    }
+
     fn handle(&mut self, event: &BrainEvent) -> Result<(), String> {
         match event {
             BrainEvent::SessionCreated(c) => self.session = Some(c.session.clone()),
@@ -351,6 +383,7 @@ impl<T: Transport> Client<T> {
                     },
                 )?;
             }
+            BrainEvent::DisplaySelect(select) => self.select_display(select.display)?,
             BrainEvent::TaskUpdated(_) | BrainEvent::Other(_) => {}
         }
         Ok(())

@@ -185,6 +185,8 @@ class Session:
         self.capture = None
         self.transcription = None
         self.display = 0
+        self.display_switch = None
+        self.display_epoch_seq = None
         self.live = None
         # Set from session.create: the app the client aims input at, if any.
         self.target_app = None
@@ -464,6 +466,11 @@ class Session:
                         f.meta.update(
                             {k: d[k] for k in ("display", "scale", "changed_rect", "region", "windows") if k in d}
                         )
+                        if self.display_switch and (d.get("display"), f.seq) == (self.display_switch[0], self.ring.seq) and f.seq > self.display_switch[1]:
+                            self.display = d["display"]
+                            self.display_epoch_seq = f.seq
+                            self.ring.discard_before(f.seq)
+                            self.display_switch = None
             case "input.audio.end":
                 if self.audio_overflow:
                     self.audio_overflow = False
@@ -692,9 +699,36 @@ class Session:
         self._history.append((self.clock.now(), self.mode, t.title[:300], outcome[:400], t.id in self.user_tasks))
         del self._history[:-TASK_HISTORY]
 
+    async def select_display(self, display):
+        self.idle()
+        if self.local or "display.select" not in self.capabilities:
+            raise ValueError("this client does not support display selection")
+        if self.private_capture or self.target_app or self.live is not None or self.guard_tripped():
+            raise ValueError("display selection is unavailable in this capture scope")
+        if type(display) is not int or display <= 0 or display not in self.displays:
+            raise ValueError("unknown display")
+        if self.display == display:
+            frame = self.ring.newest()
+            if not frame:
+                raise ValueError("no screen frame")
+            return {"display": display, "seq": frame.seq}
+        self.display_switch = (display, self.ring.seq)
+        # An interrupted or timed-out request stays fenced until a frame confirms
+        # where the client actually is. Never interpret an old click on a new display.
+        self.display_epoch_seq = self.ring.seq + 1
+        await self.emit("display.select", display=display)
+        frame = await self.ring.wait_for(
+            lambda f: self.display_switch is None and f.seq >= self.display_epoch_seq
+            and f.meta.get("display") == display,
+            5,
+        )
+        if frame is None:
+            raise ValueError("display change not verified; wait for a fresh frame or reconnect")
+        return {"display": display, "seq": frame.seq}
+
     def turn_busy(self):
         """True while a planner task or a Live `act` owns the single turn."""
-        return self.stopping or self.acting or (self.job is not None and not self.job.done())
+        return self.stopping or self.acting or self.display_switch is not None or (self.job is not None and not self.job.done())
 
     def idle(self):
         if self.turn_busy():
@@ -876,7 +910,7 @@ class Session:
     async def live_start(self, provider=None):
         from ..live import LiveAgent, ProviderGrounder, Resolver, make_backend
 
-        if self.live is not None or self.guard_tripped():
+        if self.live is not None or self.guard_tripped() or self.display_switch is not None:
             return
         cfg = self.cfg
         spec = provider or cfg.live_provider
@@ -1067,7 +1101,11 @@ class Session:
         if self.local and op in ("act", "decide") and not await self.ring.wait_first():
             raise ValueError("no screen frame")
         match op:
+            case "select_display":
+                return await self.select_display(args.get("display"))
             case "observe":
+                if self.display_switch is not None:
+                    raise ValueError("waiting for the selected display")
                 if not await self.ring.wait_first():
                     raise ValueError("no screen frame")
                 f = self.ring.newest()
@@ -1116,11 +1154,18 @@ class Session:
                 return await self.start(**args, user=False)  # an MCP client, not the user
             case "act":
                 self.idle()
+                if self.display_epoch_seq is not None:
+                    seq = args.get("frame_seq")
+                    if (args.get("display") != self.display or type(seq) is not int
+                            or not self.display_epoch_seq <= seq <= self.ring.seq):
+                        raise ValueError("inspect the current display and supply its display and frame_seq before acting")
                 self.validate_mode(self.mode)
 
                 async def act():
                     await self.fresh()
-                    return await self.brain().raw(args["lines"])
+                    if args.get("frame_seq") is None:
+                        return await self.brain().raw(args["lines"])
+                    return await self.brain().raw(args["lines"], frame_seq=args["frame_seq"])
 
                 self.job = asyncio.create_task(act())
                 try:
@@ -1132,6 +1177,8 @@ class Session:
                 finally:
                     await self.label("Listening")
             case "decide":
+                if self.display_switch is not None:
+                    raise ValueError("waiting for the selected display")
                 # The newest frames go to the decider's model: the menu bar
                 # shows Thinking meanwhile, not idle (#108). A running task
                 # keeps its own label.
